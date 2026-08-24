@@ -2169,63 +2169,73 @@
 
   async function parseReceiptLines(text){
     const rawLines = text.split('\n');
-    const priceRegex = /(\d{1,4}[.,]\d{2})\s*$/; // a price at the end of the line
-    const qtyRegex = /(\d{1,2})\s*[xX×]\s*\d{1,4}[.,]\d{2}/; // e.g. "3 X 5.00" before the line total
+
+    // real Israeli receipts print each item as: PRICE  PRODUCT NAME  BARCODE
+    // (price first, not at the line end like a plain price tag would suggest)
+    const priceStartRegex = /^(\d{1,4}[.,]\d{2})\s+(.+)$/;
+    // a following line like "2 X 19.90 ש"ח/יח'" (units) or "0.234 X 70.00 ש"ח/ק"ג" (weight)
+    const qtyLineRegex = /(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)/;
+
     const skipWords = [
       'סה"כ', 'סהכ', 'total', 'מע"מ', 'מעמ', 'עודף', 'מזומן', 'אשראי',
-      'תודה', 'קבלה', 'חשבונית', 'עסקה', 'תאריך', 'שעה', 'סניף', 'קופה'
+      'תודה', 'קבלה', 'חשבונית', 'עסקה', 'תאריך', 'שעה', 'סניף', 'קופה',
+      'פיקדון', 'mastercard', 'visa'
     ];
 
     const seen = new Map(); // dedupe same product appearing twice on one receipt (usually an OCR artifact)
     for(let i = 0; i < rawLines.length; i++){
-      const line = rawLines[i].trim();
+      const rawLine = rawLines[i];
+      const line = rawLine.trim();
       if(!line || line.length < 3) continue;
-      if(skipWords.some(w => line.includes(w))) continue;
+      if(skipWords.some(w => line.toLowerCase().includes(w.toLowerCase()))) continue;
 
-      const m = line.match(priceRegex);
+      // discount/promo lines ("2 products for 18 NIS") show as a negative
+      // amount and describe a deal, not an actual item to add to the list
+      const isNegative = /^-/.test(line) || /^\s*-\s*\d/.test(rawLine);
+      if(isNegative) continue;
+      if(line.includes('מבצע') || /יח['׳].{0,6}ב-?\s*\d+\s*ש["']?ח/.test(line)) continue;
+
+      const m = line.match(priceStartRegex);
       if(!m) continue;
 
       const totalPrice = parseFloat(m[1].replace(',', '.'));
       if(isNaN(totalPrice) || totalPrice <= 0 || totalPrice > 2000) continue; // sanity range for a line
 
-      // if the receipt shows "3 X 5.00 ... 15.00" style quantity, record the
-      // PER-UNIT price and the quantity, not just the line total
+      let name = m[2].trim();
+      // strip a trailing barcode/internal code - it's always a plain digit
+      // run at the very end (13-digit EAN, or a short store-internal code
+      // like a 3-digit bakery code), never part of the readable name
+      name = name.replace(/\s*\d{2,14}\s*$/, '').trim();
+      name = name.replace(/[.\s]+$/, '').trim(); // trailing stray punctuation
+
+      // check the next line for a quantity/weight breakdown belonging to
+      // this item (e.g. "2 X 19.90" or a weight-based "0.234 X 70.00")
       let quantity = 1;
       let unitPrice = totalPrice;
-      const qtyMatch = line.match(qtyRegex);
-      if(qtyMatch){
-        const qty = parseInt(qtyMatch[1], 10);
+      const nextLine = (rawLines[i + 1] || '').trim();
+      const isWeightLine = /ק.?ג|ג.?ק/.test(nextLine); // "ק"ג" / kg, tolerant of OCR reversing RTL punctuation order
+      const isUnitsLine = /יח/.test(nextLine); // "יח'" / units
+      const qtyMatch = nextLine.match(qtyLineRegex);
+
+      if(qtyMatch && isUnitsLine && !isWeightLine){
+        // units sold as "qty X unit-price" - record the real per-unit price
+        const qty = Math.round(parseFloat(qtyMatch[1].replace(',', '.')));
         if(qty > 1 && qty < 50){
           quantity = qty;
           unitPrice = Math.round((totalPrice / qty) * 100) / 100;
         }
       }
+      // for weight-based items (produce sold by kg), quantity isn't a whole
+      // "how many" count - keep quantity at 1 and the price as what was
+      // actually paid for that weight, which is what matters for tracking
 
-      let name = line.slice(0, m.index).trim();
-      name = name.replace(/[\d.\sxX*×]+$/, '').trim(); // strip trailing qty/unit noise like "x2" or "1.00"
-
-      // some receipts print a barcode number instead of (or alongside) a
-      // product name on the item line - this is especially common for
-      // store-internal codes (produce, bakery, deli) that differ between
-      // supermarket chains and were never in any public barcode database
-      if(!name || /^\d{6,14}$/.test(name)){
-        const barcodeCandidate = (name && /^\d{6,14}$/.test(name)) ? name : null;
-        let resolved = barcodeCandidate ? await lookupProductNameByBarcode(barcodeCandidate) : null;
-
-        if(!resolved){
-          // fall back to a nearby line's text - many receipts print the
-          // product name on its own line right next to the barcode+price line
-          for(let j = i - 1; j >= Math.max(0, i - 2); j--){
-            const prevLine = (rawLines[j] || '').trim();
-            if(!prevLine || prevLine.length < 2) continue;
-            if(skipWords.some(w => prevLine.includes(w))) continue;
-            if(priceRegex.test(prevLine)) continue; // that's a price line, not a name
-            if(/^\d+$/.test(prevLine)) continue; // just another number/barcode
-            resolved = prevLine;
-            break;
-          }
-        }
-
+      if(!name || name.length < 2 || /^\d+$/.test(name)){
+        // the name didn't survive stripping (line was barcode-only) - try
+        // resolving it as an actual barcode, since store-internal codes for
+        // fresh produce/bakery differ between supermarket chains and won't
+        // be in any public database, but might already be learned locally
+        const barcodeMatch = m[2].match(/(\d{6,14})\s*$/);
+        const resolved = barcodeMatch ? await lookupProductNameByBarcode(barcodeMatch[1]) : null;
         if(resolved) name = resolved;
       }
 
