@@ -2179,7 +2179,7 @@
     const skipWords = [
       'סה"כ', 'סהכ', 'total', 'מע"מ', 'מעמ', 'עודף', 'מזומן', 'אשראי',
       'תודה', 'קבלה', 'חשבונית', 'עסקה', 'תאריך', 'שעה', 'סניף', 'קופה',
-      'פיקדון', 'mastercard', 'visa'
+      'פיקדון', 'יקדון', 'קדון', 'mastercard', 'visa'
     ];
 
     const seen = new Map(); // dedupe same product appearing twice on one receipt (usually an OCR artifact)
@@ -2202,11 +2202,14 @@
       if(isNaN(totalPrice) || totalPrice <= 0 || totalPrice > 2000) continue; // sanity range for a line
 
       let name = m[2].trim();
-      // strip a trailing barcode/internal code - it's always a plain digit
-      // run at the very end (13-digit EAN, or a short store-internal code
-      // like a 3-digit bakery code), never part of the readable name
-      name = name.replace(/\s*\d{2,14}\s*$/, '').trim();
-      name = name.replace(/[.\s]+$/, '').trim(); // trailing stray punctuation
+      // strip barcode/internal-code digits - be aggressive since OCR noise
+      // (stray pipes, misread Latin letters mixed in) can push the barcode
+      // away from a clean trailing position
+      name = name.replace(/\d{5,}/g, ' '); // any barcode-length digit run, anywhere in the string
+      name = name.replace(/[|Ø_~`]/g, ' '); // common OCR column-separator artifacts
+      name = name.replace(/\s{2,}/g, ' ').trim();
+      name = name.replace(/[.\-\s]+$/, '').trim(); // trailing stray punctuation
+      name = name.replace(/^[.\-\s]+/, '').trim(); // leading stray punctuation
 
       // check the next line for a quantity/weight breakdown belonging to
       // this item (e.g. "2 X 19.90" or a weight-based "0.234 X 70.00")
@@ -2240,6 +2243,7 @@
       }
 
       if(!name || name.length < 2) continue;
+      if(!/[a-zA-Zא-ת]{2,}/.test(name)) continue; // needs at least 2 real letters in a row - filters leftover OCR noise
 
       const key = name.toLowerCase();
       if(!seen.has(key)){
