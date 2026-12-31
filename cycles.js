@@ -129,7 +129,31 @@
     } catch (e) { return isoStr.slice(0, 10); }
   }
 
+  /* A pasted checklist ("[ ] לחם", "[x] חלב", or one product per line) -> unique products.
+   * Unchecked = needed, checked = already bought. A product listed both ways counts as needed. */
+  function parseChecklist(text) {
+    var lines = String(text == null ? "" : text).split(/\r?\n/);
+    var marked = lines.some(function (l) { return /^\s*(?:[-*•]\s*)?\[[ xX✓✔]?\]/.test(l); });
+    var byKey = {}, order = [], count = 0;
+    lines.forEach(function (l) {
+      var m = /^\s*(?:[-*•]\s*)?\[([ xX✓✔]?)\]\s*(.*)$/.exec(l), checked = false, raw;
+      if (m) { checked = /[xX✓✔]/.test(m[1]); raw = m[2]; }
+      else if (marked) return;            // a title line in a checklist
+      else raw = l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "");
+      var q = splitQuantity(raw);
+      if (!q.name || !/[\u0590-\u05FFA-Za-z]/.test(q.name)) return;
+      count++;
+      var k = matchKey(q.name);
+      if (!byKey[k]) { byKey[k] = { name: q.name, qty: q.qty, checked: checked }; order.push(k); }
+      else if (!checked && byKey[k].checked) { byKey[k].checked = false; byKey[k].qty = q.qty; }
+    });
+    var items = order.map(function (k) { return byKey[k]; });
+    return { items: items, lines: count, needed: items.filter(function (i) { return !i.checked; }).length,
+      done: items.filter(function (i) { return i.checked; }).length };
+  }
+
   return {
+    parseChecklist: parseChecklist,
     DAY: DAY, SAME_PURCHASE_MS: SAME_PURCHASE_MS,
     splitQuantity: splitQuantity, normalizeName: normalizeName, matchKey: matchKey, keyOf: keyOf,
     cleanMember: cleanMember, memberLabel: memberLabel,

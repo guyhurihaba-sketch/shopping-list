@@ -951,6 +951,29 @@
   .photo-preview{width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:#000;margin-bottom:8px}
   .item-icon{background:none;border:0;padding:0 0 0 6px;font-size:1.25em;line-height:1;cursor:pointer;vertical-align:-2px}
   .item-icon:focus-visible{outline:2px solid var(--avocado);border-radius:6px}
+  /* compact list: one row per product, units on the row, everything else behind "⋯" */
+  .item-card{padding:6px 8px;margin-bottom:6px;border-radius:10px;overflow:hidden}
+  .item-top{align-items:center;gap:8px;margin-bottom:0}
+  .item-title-wrap{min-width:0;line-height:1.25}
+  .item-title{font-size:1em;overflow-wrap:anywhere}
+  .item-sub{display:block;font-size:.74em;color:var(--chalk-dim)}
+  .item-sub .warn{color:var(--tomato);font-weight:700}
+  .buy-box{margin-top:0;width:30px;height:30px}
+  .item-gauge{height:3px;margin:5px 0 0;border-radius:3px}
+  .item-details{border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+  .item-details .item-meta,.item-details .price-control,.item-details .community-price{margin-bottom:8px}
+  .item-details .item-actions{gap:6px}
+  .item-details .btn-toggle,.item-details .btn-del{padding:9px 11px;font-size:.84em}
+  .units{display:inline-flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:9px;background:#fff;direction:ltr;overflow:hidden}
+  .units button{width:34px;height:36px;border:0;background:transparent;color:var(--avocado);font:inherit;font-size:1.15em;font-weight:700;line-height:1;padding:0;cursor:pointer}
+  .units button:disabled{color:var(--line);cursor:default}
+  .units .units-n{width:28px;color:var(--chalk);font-size:1em}
+  .more-btn{flex:none;width:34px;height:36px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--chalk-dim);font:inherit;font-weight:700;line-height:1;padding:0;cursor:pointer}
+  .more-btn[aria-expanded="true"]{border-color:var(--avocado);color:var(--avocado)}
+  .units button:focus-visible,.more-btn:focus-visible{outline:2px solid var(--avocado);outline-offset:-2px}
+  .compact-row{gap:6px;padding:4px 2px}
+  .tool-grid{gap:6px;margin-bottom:8px}
+  .tool-grid .btn-scan{min-height:42px;padding:8px 10px;font-size:.86em}
 </style>
 </head>
 <body>
@@ -1910,56 +1933,94 @@
     const pct = computePercentage(item);
     const dPassed = daysPassed(item.lastPurchaseDate);
     const isNeeded = item.status === 'needed';
-    const stampLabel = isNeeded ? 'חסר' : 'במלאי';
     const priceControl = findPriceControlMatch(item.name);
     const community = getCommunityStats(item.name);
+    const open = openItemIds.has(item.id);
+    const price = Number(item.lastPrice) || 0;
+    const overMax = priceControl && price > priceControl.maxPrice;
+    const sub = [
+      price > 0 ? `₪${price.toFixed(2)}` : '',
+      isNeeded && item.addedBy ? escapeHtml(GHCycles.memberLabel(item.addedBy)) : '',
+      overMax ? '<span class="warn">⚠️ מעל המרבי</span>' : ''
+    ].filter(Boolean).join(' · ');
 
     return `
       <div class="item-card ${isNeeded ? 'is-needed' : ''}">
         <div class="item-top">
-          <div class="buy-box" title="סמן כנקנה" role="button" tabindex="0"
+          <div class="buy-box" title="סמן כנקנה" aria-label="סמן כנקנה: ${escapeHtml(item.name)}" role="button" tabindex="0"
                onclick="markAsBought('${item.id}')"
                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();markAsBought('${item.id}');}">
             <span class="buy-box-mark">✕</span>
           </div>
           <div class="item-title-wrap">
-            ${iconButtonHtml(item)}
-            <span class="item-title">${escapeHtml(item.name)}</span>
-            ${item.quantity > 1 ? `<span class="qty-badge">×${item.quantity}</span>` : ''}
-            <span class="stamp ${item.status}">${stampLabel}</span>
+            ${iconButtonHtml(item)}<span class="item-title">${escapeHtml(item.name)}</span>
+            ${sub ? `<span class="item-sub">${sub}</span>` : ''}
           </div>
-          <span class="item-price">
-            ₪${Number(item.lastPrice).toFixed(2)}
+          ${unitsHtml(item)}
+          <button class="more-btn" aria-expanded="${open}" title="פרטים ופעולות" aria-label="פרטים ופעולות: ${escapeHtml(item.name)}" onclick="toggleItemDetails('${item.id}')">${open ? '▴' : '⋯'}</button>
+        </div>
+        <div class="gauge item-gauge" title="${pct}%"><div class="gauge-fill" style="width:${pct}%; background:${gaugeColor(pct)};"></div></div>
+        ${open ? `
+        <div class="item-details">
+          <div class="item-meta">קנייה אחרונה: לפני ${dPassed} ימים · ${cycleMetaHtml(item)}
+            ${isNeeded ? `<br>נוסף ע"י ${escapeHtml(GHCycles.memberLabel(item.addedBy))}${item.addedAt ? ' · ' + GHCycles.dateHe(item.addedAt) : ''}` : ''}
             ${(item.previousPrice != null && item.previousPrice !== item.lastPrice) ? `
-              <span class="price-trend ${item.lastPrice > item.previousPrice ? 'up' : 'down'}" title="מחיר קודם: ₪${Number(item.previousPrice).toFixed(2)}">
-                ${item.lastPrice > item.previousPrice ? '▲' : '▼'} היה ₪${Number(item.previousPrice).toFixed(2)}
-              </span>` : ''}
-          </span>
-        </div>
-        <div class="gauge-row">
-          <div class="gauge"><div class="gauge-fill" style="width:${pct}%; background:${gaugeColor(pct)};"></div></div>
-          <span class="gauge-pct">${pct}%</span>
-        </div>
-        <div class="item-meta">קנייה אחרונה: לפני ${dPassed} ימים · ${cycleMetaHtml(item)}</div>
-        ${isNeeded ? `<div class="who-line">נוסף ע"י ${escapeHtml(GHCycles.memberLabel(item.addedBy))}${item.addedAt ? ' · ' + GHCycles.dateHe(item.addedAt) : ''}</div>` : ''}
-        ${priceControl ? `
-        <div class="price-control ${item.lastPrice > priceControl.maxPrice ? 'over' : ''}">
-          🏛️ מוצר בפיקוח מחירים — מחיר מרבי ₪${priceControl.maxPrice.toFixed(2)} (${priceControl.pkg})
-          ${item.lastPrice > priceControl.maxPrice ? '<br>⚠️ המחיר ששילמתם גבוה מהמחיר המרבי החוקי' : ''}
+              <span class="price-trend ${item.lastPrice > item.previousPrice ? 'up' : 'down'}">${item.lastPrice > item.previousPrice ? '▲' : '▼'} המחיר הקודם היה ₪${Number(item.previousPrice).toFixed(2)}</span>` : ''}
+          </div>
+          ${priceControl ? `
+          <div class="price-control ${overMax ? 'over' : ''}">
+            🏛️ מוצר בפיקוח מחירים — מחיר מרבי ₪${priceControl.maxPrice.toFixed(2)} (${priceControl.pkg})
+            ${overMax ? '<br>⚠️ המחיר ששילמתם גבוה מהמחיר המרבי החוקי' : ''}
+          </div>` : ''}
+          ${community ? `
+          <div class="community-price">
+            💬 מחיר קהילתי (חציוני): ₪${community.median.toFixed(2)} · ${community.count} דיווחים (₪${community.min.toFixed(2)}–₪${community.max.toFixed(2)})
+          </div>` : ''}
+          <div class="item-actions">
+            <button class="btn-toggle" onclick="toggleStatus('${item.id}')">${isNeeded ? 'סמן כקיים' : 'סמן כחסר'}</button>
+            <button class="btn-toggle" onclick="editItem('${item.id}')">✎ עריכה</button>
+            <button class="btn-toggle" onclick="comparePriceForItem('${item.id}')">📊 השווה מחיר</button>
+            <button class="btn-toggle" title="שתף את המחיר ששילמת עם כל המשתמשים" onclick="shareCommunityPrice('${item.id}')">📢 שתף מחיר</button>
+            <button class="btn-del" title="מחק מוצר" onclick="deleteItem('${item.id}')">✕ מחיקה</button>
+          </div>
         </div>` : ''}
-        ${community ? `
-        <div class="community-price">
-          💬 מחיר קהילתי (חציוני): ₪${community.median.toFixed(2)} · ${community.count} דיווחים (₪${community.min.toFixed(2)}–₪${community.max.toFixed(2)})
-        </div>` : ''}
-        <div class="item-actions">
-          <button class="btn-toggle" onclick="toggleStatus('${item.id}')">${isNeeded ? 'סמן כקיים' : 'סמן כחסר'}</button>
-          <button class="btn-toggle" title="ערוך שם ותדירות" onclick="editItem('${item.id}')">✎</button>
-          <button class="btn-toggle" title="השווה מחיר בין רשתות" onclick="comparePriceForItem('${item.id}')">📊 השווה מחיר</button>
-          <button class="btn-toggle" title="שתף את המחיר ששילמת עם כל המשתמשים" onclick="shareCommunityPrice('${item.id}')">📢 שתף מחיר</button>
-          <button class="btn-del" title="מחק מוצר" onclick="deleteItem('${item.id}')">✕</button>
-        </div>
       </div>
     `;
+  }
+
+  // details stay open across re-renders (another phone's change re-renders the list)
+  const openItemIds = new Set();
+  function toggleItemDetails(id){
+    if(openItemIds.has(id)) openItemIds.delete(id); else openItemIds.add(id);
+    renderItems();
+  }
+
+  // --- units per product: − / + on the row, tap the number to type one ---
+  const MAX_UNITS = 99;
+  function unitsHtml(item){
+    const n = item.quantity || 1, name = escapeHtml(item.name);
+    return `<span class="units" role="group" aria-label="יחידות: ${name}">` +
+      `<button ${n <= 1 ? 'disabled' : ''} aria-label="פחות יחידה אחת" onclick="setUnits('${item.id}', ${n - 1})">−</button>` +
+      `<button class="units-n" title="הקלדת מספר יחידות" aria-label="${n} יחידות, לחיצה להקלדת מספר" onclick="askUnits('${item.id}')">${n}</button>` +
+      `<button ${n >= MAX_UNITS ? 'disabled' : ''} aria-label="עוד יחידה אחת" onclick="setUnits('${item.id}', ${n + 1})">+</button></span>`;
+  }
+  function setUnits(id, n){
+    const item = items.find(i => i.id === id);
+    if(!item) return;
+    const next = Math.min(MAX_UNITS, Math.max(1, n));
+    if(next === item.quantity) return;
+    item.quantity = next;
+    renderItems();
+    persistItems();
+  }
+  function askUnits(id){
+    const item = items.find(i => i.id === id);
+    if(!item) return;
+    const raw = prompt('כמה יחידות של "' + item.name + '"?', item.quantity || 1);
+    if(raw === null) return;
+    const n = parseInt(raw, 10);
+    if(isNaN(n) || n < 1){ alert('צריך להקליד מספר בין 1 ל-' + MAX_UNITS + '.'); return; }
+    setUnits(id, n);
   }
 
   function escapeHtml(str){
@@ -1972,7 +2033,7 @@
     return `
       <div class="compact-row">
         <span class="compact-name">${iconButtonHtml(item)}${escapeHtml(item.name)}${item.quantity > 1 ? ` <span class="qty-badge">×${item.quantity}</span>` : ''}</span>
-        <span class="compact-price">₪${Number(item.lastPrice).toFixed(2)}</span>
+        ${item.lastPrice > 0 ? `<span class="compact-price">₪${Number(item.lastPrice).toFixed(2)}</span>` : ''}
         <button class="compact-btn" title="ערוך (שם/תדירות/מחיר)" onclick="editItem('${item.id}')">✎</button>
         <button class="compact-btn" title="סמן כחסר שוב" onclick="toggleStatus('${item.id}')">↺</button>
         <button class="compact-btn danger" title="מחק" onclick="deleteItem('${item.id}')">✕</button>
@@ -1982,6 +2043,8 @@
 
   function renderItems(){
     if(!loaded) return;
+    const statusLine = document.getElementById('statusLine');
+    if(statusLine.textContent === 'טוען נתונים…') statusLine.textContent = ''; // keep error messages
     autoSyncStatus();
 
     const byUrgency = (a, b) => computePercentage(b) - computePercentage(a);
