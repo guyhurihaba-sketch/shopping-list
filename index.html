@@ -14,12 +14,20 @@
 <meta property="og:url" content="https://guyhurihaba-sketch.github.io/shopping-list/">
 <meta property="og:locale" content="he_IL">
 <meta name="twitter:card" content="summary">
+<!-- GH app icon (served from the same Vercel project as the API, so the page needs no extra files) -->
+<link rel="icon" type="image/png" sizes="32x32" href="https://chashmal.vercel.app/shopping/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://chashmal.vercel.app/shopping/icon-192.png">
+<link rel="apple-touch-icon" href="https://chashmal.vercel.app/shopping/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="GH קניות">
+<meta name="theme-color" content="#0f5a43">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <!-- Firebase: only used when this page runs outside Claude (e.g. hosted on
      GitHub Pages) and a real config is filled in below. Harmless otherwise. -->
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<!-- anonymous sign-in: the database only answers signed-in sessions of this app -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <!-- ZXing: cross-browser barcode scanning (works on iPhone/Safari and
      desktop too, unlike the native BarcodeDetector API which is
      Android-Chrome-only). -->
@@ -941,6 +949,8 @@
   .cand-list{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
   .cand{background:var(--input-bg);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
   .photo-preview{width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:#000;margin-bottom:8px}
+  .item-icon{background:none;border:0;padding:0 0 0 6px;font-size:1.25em;line-height:1;cursor:pointer;vertical-align:-2px}
+  .item-icon:focus-visible{outline:2px solid var(--avocado);border-radius:6px}
 </style>
 </head>
 <body>
@@ -972,6 +982,7 @@
     <button class="btn-scan" onclick="openProductPhoto()">📸 צילום מוצר</button>
     <button class="btn-scan" onclick="openReceiptScanner()">🧾 סריקת חשבונית</button>
     <button class="btn-scan" onclick="openHistory()">🕓 היסטוריה ומחזורים</button>
+    <button class="btn-scan" style="grid-column:1 / -1" onclick="openImport()">📋 ייבוא רשימה (הדבקה מהפתקים)</button>
   </div>
   <input type="file" id="productPhotoInput" accept="image/*" capture="environment" style="display:none" onchange="handleProductPhoto(event)">
   <input type="file" id="receiptFileInput" accept="image/*" capture="environment" style="display:none" onchange="handleReceiptFile(event)">
@@ -1034,6 +1045,19 @@
     </div>
     <div id="historyBody"></div>
     <div class="row"><button class="btn-quiet" onclick="closeModal('historyModal')">סגירה</button></div>
+  </div>
+</div>
+
+<div class="scan-overlay gh-modal" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+  <div class="scan-box">
+    <h2 id="importTitle">📋 ייבוא רשימה</h2>
+    <p>מדביקים כאן רשימה מהפתקים או מכל מקום אחר. שורה עם [ ] נכנסת לרשימת הקניות, שורה עם [x] נשמרת כמוצר שכבר בבית, ושורה רגילה נכנסת לרשימת הקניות. כפילויות מתאחדות.</p>
+    <textarea id="importText" rows="8" style="width:100%;font:inherit;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--input-bg)" placeholder="[ ] לחם&#10;[x] חלב&#10;2 ביצים"></textarea>
+    <p id="importPreview" style="margin-top:8px"></p>
+    <div class="row">
+      <button class="btn-add" id="importBtn" onclick="importChecklist()" disabled>ייבוא</button>
+      <button class="btn-quiet" onclick="closeModal('importModal')">ביטול</button>
+    </div>
   </div>
 </div>
 
@@ -1111,8 +1135,6 @@
       if(remembered && /^[A-Z0-9]{3,16}$/.test(remembered)){
         listMode = 'family';
         familyCode = remembered;
-        const u = new URL(window.location.href); u.searchParams.set('family', remembered);
-        window.history.replaceState({}, '', u);
       }
     } catch(e){ /* storage blocked: stay on the personal list */ }
   }
@@ -1246,7 +1268,9 @@
         console.error('שגיאת Firebase:', err);
         items = [];
         loaded = true;
-        document.getElementById('statusLine').textContent = '❌ שגיאת Firebase: ' + (err && err.message ? err.message : err);
+        document.getElementById('statusLine').innerHTML = /permission/i.test(String(err && (err.code || err.message)))
+          ? '❌ אין הרשאה לקרוא את הרשימה. <button class="mode-btn" onclick="location.reload()">לנסות שוב</button>'
+          : '❌ שגיאה בטעינת הרשימה: ' + escapeHtml(String(err && err.message ? err.message : err));
         renderItems();
       });
 
@@ -1588,6 +1612,7 @@
     };
     // who added / bought it (kept as-is so other devices and the API see them)
     ['addedBy','addedAt','boughtBy','boughtAt'].forEach(k => { if(typeof raw[k] === 'string') out[k] = raw[k]; });
+    if(typeof raw.icon === 'string' && raw.icon.length <= 8) out.icon = raw.icon;
     return out;
   }
 
@@ -1898,6 +1923,7 @@
             <span class="buy-box-mark">✕</span>
           </div>
           <div class="item-title-wrap">
+            ${iconButtonHtml(item)}
             <span class="item-title">${escapeHtml(item.name)}</span>
             ${item.quantity > 1 ? `<span class="qty-badge">×${item.quantity}</span>` : ''}
             <span class="stamp ${item.status}">${stampLabel}</span>
@@ -1945,7 +1971,7 @@
   function compactItemHtml(item){
     return `
       <div class="compact-row">
-        <span class="compact-name">${escapeHtml(item.name)}${item.quantity > 1 ? ` <span class="qty-badge">×${item.quantity}</span>` : ''}</span>
+        <span class="compact-name">${iconButtonHtml(item)}${escapeHtml(item.name)}${item.quantity > 1 ? ` <span class="qty-badge">×${item.quantity}</span>` : ''}</span>
         <span class="compact-price">₪${Number(item.lastPrice).toFixed(2)}</span>
         <button class="compact-btn" title="ערוך (שם/תדירות/מחיר)" onclick="editItem('${item.id}')">✎</button>
         <button class="compact-btn" title="סמן כחסר שוב" onclick="toggleStatus('${item.id}')">↺</button>
@@ -2972,7 +2998,7 @@
     box.innerHTML = `<div class="hints-box" role="region" aria-label="מוצרים שכנראה נגמרו">
       <div class="hints-title">💡 כנראה נגמר - להוסיף?</div>
       ${lastHints.map((h, i) => `<div class="hint-row">
-        <span class="hint-name">${escapeHtml(h.name)}
+        <span class="hint-name">${iconFor(h.name)} ${escapeHtml(h.name)}
           <span class="hint-meta">נקנה לפני ${Math.round(h.daysSinceLast)} ימים · בדרך כלל כל ${h.averageCycleDays >= 10 ? Math.round(h.averageCycleDays) : h.averageCycleDays} ימים${h.preliminary ? ' (משוער)' : ''}</span></span>
         <button class="hint-add" onclick="addFromHint(${i})">➕ להוסיף</button>
         <button class="hint-x" onclick="dismissHint(${i})" title="לא עכשיו" aria-label="לא עכשיו">✕</button>
@@ -3075,8 +3101,9 @@
     if(listMode !== 'family' || !familyCode) return null;
     try{
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
-      const u = `${SHOP_API}?action=barcode&family=${encodeURIComponent(familyCode)}&code=${encodeURIComponent(code)}&member=${encodeURIComponent(myName())}`;
-      const r = await fetch(u, { signal: ctl.signal }); clearTimeout(t);
+      const r = await fetch(SHOP_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+        body: JSON.stringify({ action: 'barcode', family: familyCode, code, member: myName() }) });
+      clearTimeout(t);
       const d = await r.json();
       return (d && d.ok && d.name) ? d.name : null;
     } catch(e){ return null; }
@@ -3167,12 +3194,116 @@
     const t = photoCands[i]; if(!t) return;
     closeModal('photoModal'); fillName(t);
   }
+
+
+  // --- product icons: picked automatically from the name, tap to change ---
+  const ICONS = [
+    ['שוקולד|נוטלה|צוקטה|קליק|קקאו|שוקו', '🍫'], ['קוקוס', '🥥'], ['בורקס|בצק|מלאווח|ג\'חנון|קרואסון', '🥐'], ['קרוטונים|פרכיות', '🍞'], ['עוגיות|ביסקוויט|לוטוס|וופל', '🍪'], ['גלידה|שלגון|ארטיק', '🍦'], ['עוגה|עוגת', '🍰'],
+    ['במבה|ביסלי|פופקורן|צ\'יפס|ציפס|חטיף', '🍿'], ['מסטיק|סוכרי', '🍬'],
+    ['חלב מרוכז|חלב קוקוס', '🥫'], ['שמנת', '🥛'], ['חלב', '🥛'], ['יוגורט|יופלה|מעדן|דנונה|pro', '🥣'],
+    ['קוטג|ריקוטה|מוצרלה|פרמזן|בולגרית|פטה|צהובה|גבינ|גיבנה|מסקרפונה|קשקבל|לבנה', '🧀'], ['חמאה', '🧈'], ['ביצ', '🥚'],
+    ['לחם|לחמני|פית|חלה|בגט|טורטיה', '🍞'], ['מצה|מצות', '🫓'], ['קמח', '🌾'], ['אורז|פצפוצי', '🍚'], ['קינואה|בורגול|גריסים', '🌾'],
+    ['פסטה|איטריות|ספגטי|פתיתים|קוסקוס', '🍝'], ['קורנפלקס|גרנולה|דגני|ברנפלקס|קוואקר|שיבולת', '🥣'],
+    ['עוף|כרעיים|שוקיים|חזה|פרגית|שניצל|כנפיים', '🍗'], ['בשר|סטייק|סטק|פסטרמה|אסדו|טחון|קבב|נקניק|המבורגר', '🥩'],
+    ['דגים|דג|סלמון|אמנון|טונה|בורי|לברק', '🐟'], ['תפוח אדמה|תפוחי אדמה|תפו"א', '🥔'], ['בטטה', '🍠'],
+    ['עגבני|רסק|קטשופ', '🍅'], ['מלפפון', '🥒'], ['חסה|סלנובה|כרוב|תרד|עלי', '🥬'], ['בצל', '🧅'], ['שום', '🧄'], ['גזר', '🥕'],
+    ['פלפל', '🫑'], ['תירס', '🌽'], ['כרובית|ברוקולי', '🥦'], ['פטרי', '🍄'], ['חציל|קישוא|דלעת', '🍆'], ['אבוקדו', '🥑'],
+    ['לימון', '🍋'], ['תפוח|תפוחים', '🍎'], ['בננ', '🍌'], ['ענב', '🍇'], ['תות|פירות יער', '🍓'], ['אבטיח|מלון', '🍉'],
+    ['תפוז|קלמנטינ|מנדרינ', '🍊'], ['אננס', '🍍'], ['תמר', '🌴'], ['אגוז|שקד|בוטנ|פיסטוק|קשיו|גרעינ', '🥜'],
+    ['חומוס|עדשים|שעועית|פול|אפונה', '🫘'], ['טחינה|ממרח|חלבה', '🥣'], ['דבש|סילאן|מייפל|ריבה', '🍯'],
+    ['שמן|זית', '🫒'], ['מלח', '🧂'], ['סוכר', '🍬'], ['תבלין|פפריקה|כמון|כורכום|הל|קינמון|אגוז מוסקט|בזיליקום|בזילקום', '🌿'],
+    ['שימורים|קופסת|מיונז|רוטב|חרדל|עמבה', '🥫'], ['קפה|נס ', '☕'], ['תה', '🍵'], ['מים', '💧'], ['סודה', '🫧'],
+    ['קולה|זירו|ספרייט|פחיות|משקה', '🥤'], ['מיץ|פריגת|ויטמינצ|תרכיז', '🧃'], ['יין', '🍷'], ['בירה', '🍺'], ['ג\'ין|וודקה|וויסקי|ערק', '🍸'],
+    ['נייר טואלט|ניר טואלט|נייר סופג|ניר סופג|מגבונ|טישו|ממחטות|תחתוניות', '🧻'], ['סבון|נוזל כלים', '🧼'],
+    ['שמפו|מרכך|קרם|דאודורנט|דיאודורנט|תחליב', '🧴'], ['משחת שיניים|משחת שניים|מברשת|מי פה', '🪥'], ['צמר גפן|קיסמי', '🩹'], ['גילוח|סכיני', '🪒'],
+    ['ניקוי|אקונומיקה|מדיח|קפסולות|ספוג|מטלית|אבקת כביסה|מרכך כביסה|ריצפ', '🧽'], ['שקיות זבל|שקיות', '🗑️'],
+    ['נייר כסף|ניר כסף|אלומיניום|ניילון|נצמד|נייר אפייה|תבניות', '📦'], ['בטרי|סוללות', '🔋'], ['כפפות', '🧤'],
+    ['ג\'וקים|נמלים|יתושים|ריסוס', '🪳'], ['חיתול|מטרנה|תינוק', '🍼'], ['חתול|כלב|חטיף לכלב', '🐾'], ['נרות|נר', '🕯️'], ['קולבים', '👕']
+  ].map(([words, icon]) => [words.split('|'), icon]);
+  function iconFor(name){
+    if(!name) return '🛒';
+    const n = String(name).toLowerCase();
+    const words = n.split(/[\s\-\/,]+/);
+    // short words (2 letters, like "תה" or "הל") only match a whole word
+    for(const [keys, icon] of ICONS) if(keys.some(w => w.length <= 2 ? words.includes(w) : n.includes(w))) return icon;
+    return '🛒';
+  }
+  function iconButtonHtml(item){
+    return `<button class="item-icon" onclick="chooseIcon('${item.id}')" title="שינוי האייקון" aria-label="שינוי האייקון של ${escapeHtml(item.name)}">${item.icon || iconFor(item.name)}</button>`;
+  }
+  function chooseIcon(id){
+    const item = items.find(i => i.id === id); if(!item) return;
+    const raw = prompt('איזה אייקון לשים ליד "' + item.name + '"? מדביקים אימוג\'י אחד, או משאירים ריק כדי לחזור לאוטומטי.', item.icon || iconFor(item.name));
+    if(raw === null) return;
+    const v = raw.trim();
+    if(!v || v === iconFor(item.name)) delete item.icon;
+    else item.icon = Array.from(v).slice(0, 2).join('');
+    renderItems(); persistItems();
+  }
+  // --- import a pasted checklist (e.g. from Notes) ---
+  function openImport(){ document.getElementById('importText').value = ''; previewImport(); openModal('importModal'); }
+  function previewImport(){
+    const r = GHCycles.parseChecklist(document.getElementById('importText').value);
+    const fresh = r.items.filter(i => !items.some(it => GHCycles.matchKey(it.name) === GHCycles.matchKey(i.name))).length;
+    document.getElementById('importPreview').textContent = r.items.length
+      ? `נמצאו ${r.items.length} מוצרים: ${r.needed} לקנות, ${r.done} כבר בבית. ${fresh} מהם חדשים באפליקציה.`
+      : 'עוד לא הודבקה רשימה.';
+    document.getElementById('importBtn').disabled = !r.items.length;
+  }
+  document.getElementById('importText').addEventListener('input', previewImport);
+  function importChecklist(){
+    const r = GHCycles.parseChecklist(document.getElementById('importText').value);
+    const today = new Date().toISOString().slice(0,10);
+    let added = 0, toBuy = 0;
+    r.items.forEach((x, idx) => {
+      const existing = items.find(it => GHCycles.matchKey(it.name) === GHCycles.matchKey(x.name));
+      if(!x.checked){
+        toBuy++;
+        if(existing){ if(existing.status !== 'needed') stampAdded(existing); existing.status = 'needed'; existing.quantity = x.qty; }
+        else { items.push({ id: String(Date.now()) + idx, name: x.name, status: 'needed', lastPurchaseDate: today, averageDays: 7,
+          lastPrice: 0, quantity: x.qty, previousPrice: null, addedBy: myName(), addedAt: new Date().toISOString() }); added++; }
+      } else if(!existing){
+        items.push({ id: String(Date.now()) + idx, name: x.name, status: 'in_stock', lastPurchaseDate: today, averageDays: 7,
+          lastPrice: 0, quantity: 1, previousPrice: null });
+        added++;
+      }
+    });
+    closeModal('importModal');
+    renderItems(); persistItems();
+    showFormError(`יובאו ${r.items.length} מוצרים: ${toBuy} ברשימת הקניות, ${added} חדשים באפליקציה. מה שכבר בבית מופיע תחת "הצג מוצרים במלאי".`);
+  }
+
+  // --- anonymous sign-in, before any database ref is attached ---
+  function whenSignedIn(){
+    if(!firebaseReady) return Promise.resolve(null);
+    if(!firebase.auth) return Promise.reject({ code: 'auth/library-missing' });
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (fn, v) => { if(!done){ done = true; clearTimeout(timer); unsub(); fn(v); } };
+      const timer = setTimeout(() => finish(reject, { code: 'auth/timeout' }), 15000);
+      const unsub = firebase.auth().onAuthStateChanged(u => { if(u) finish(resolve, u); });
+      // reuses the same anonymous identity on this device when one is already saved
+      firebase.auth().signInAnonymously().catch(e => finish(reject, e));
+    });
+  }
+  function showAuthError(e){
+    const code = String((e && e.code) || '');
+    const why = code === 'auth/network-request-failed' || code === 'auth/timeout' ? 'אין חיבור לאינטרנט, או שהחיבור איטי מדי.'
+      : code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation' ? 'ההתחברות האנונימית כבויה בהגדרות של Firebase.'
+      : code === 'auth/library-missing' ? 'רכיב ההתחברות לא נטען (אולי חוסם פרסומות חסם את gstatic.com).'
+      : 'השרת לא אישר את החיבור.';
+    loaded = false;
+    document.getElementById('statusLine').innerHTML = '❌ לא הצלחתי להתחבר לרשימה. ' + why +
+      ' <button class="mode-btn" onclick="location.reload()">לנסות שוב</button>';
+  }
   // ======================= end GH additions =======================
 
-  loadItems();
-  loadBarcodeNames();
-  loadCommunityPrices();
-  loadCycles();
+  whenSignedIn().then(() => {
+    loadItems();
+    loadBarcodeNames();
+    loadCommunityPrices();
+    loadCycles();
+  }).catch(e => { console.warn('sign-in failed:', e && e.code); showAuthError(e); });
   ensureDeviceId();
   setTimeout(askMemberNameOnce, 700);
 </script>
