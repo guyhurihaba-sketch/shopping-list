@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GH רשימת קניות חכמה — פרטיות</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;padding:24px 16px 50px;background:#f5f3ee;font:500 16px/1.65 Rubik,sans-serif;color:#17150f}
+  main{max-width:560px;margin:0 auto;background:#fff;border-radius:18px;padding:24px 20px;box-shadow:0 10px 36px rgba(43,38,26,.10)}
+  h1{display:flex;align-items:center;gap:10px;font-size:1.35em;margin:0 0 6px}
+  h2{font-size:1.05em;margin:22px 0 6px;color:#3d7a1c}
+  ul{margin:0;padding-inline-start:20px}
+  li{margin:4px 0}
+  p{margin:6px 0}
+  a{color:#3d7a1c;font-weight:700}
+  .ghb{display:inline-grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:linear-gradient(160deg,#16946d,#0c2b22);color:#f3fbf7;font:700 17px Rubik,sans-serif;letter-spacing:-.3px;direction:ltr;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+  footer{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;max-width:560px;margin:22px auto 0;color:#514c3d;font-size:.78em}
+  footer .ghb{width:30px;height:30px;border-radius:9px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="ghb" aria-label="GH">GH</span>פרטיות ברשימת הקניות</h1>
+  <p>בקצרה: נשמר רק מה שצריך כדי שהרשימה תעבוד לכל המשפחה. אין חשבונות, אין אימייל, אין טלפון ואין מיקום.</p>
+
+  <h2>מה נשמר בשרת, לכל קוד משפחה בנפרד</h2>
+  <ul>
+    <li>שמות המוצרים, הכמות, והמחיר אם מישהו הקליד אותו.</li>
+    <li>השם לתצוגה של מי שהוסיף או קנה (למשל "גיא"). אפשר גם בלי שם, ואז יופיע "מישהו".</li>
+    <li>מתי מוצר נוסף ומתי הוא נקנה, כדי לחשב כל כמה זמן קונים אותו.</li>
+    <li>שמות שלימדתם את האפליקציה לברקודים.</li>
+    <li>קוד המשפחה עצמו, שמפריד בין רשימה לרשימה.</li>
+  </ul>
+  <p>כל משפחה נפרדת לגמרי. מי שיש לו את הקוד יכול לראות ולערוך את הרשימה, אז שתפו אותו רק עם המשפחה.</p>
+
+  <h2>מה נשמר רק בטלפון שלכם</h2>
+  <ul>
+    <li>השם שבחרתם, קוד המשפחה ומזהה הרשימה האישית.</li>
+    <li>מפתח ה-AI, רק אם השתמשתם בצ'אט 🤖.</li>
+  </ul>
+
+  <h2>מה יוצא מהטלפון, ורק כשאתם משתמשים בזה</h2>
+  <ul>
+    <li><b>סריקת ברקוד:</b> רק מספר הברקוד נשלח למאגר החינמי Open Food Facts כדי למצוא את שם המוצר.</li>
+    <li><b>צילום מוצר וחשבונית:</b> התמונה מעובדת בטלפון עצמו ולא נשלחת לשום מקום.</li>
+    <li><b>"שתף מחיר":</b> שם המוצר והמחיר נוספים למאגר מחירים משותף, בלי שם, בלי קוד ובלי שום פרט מזהה.</li>
+    <li><b>צ'אט 🤖:</b> השאלה והרשימה נשלחות לשירות ה-AI עם המפתח שלכם.</li>
+  </ul>
+
+  <h2>מחיקה</h2>
+  <p>"🗑️ אפס רשימה" באפליקציה מוחק את המוצרים, ואפשר לבחור למחוק איתם גם את היסטוריית הקניות והשמות. משפחה שרוצה שכל הנתונים שלה יימחקו מהשרת יכולה לבקש זאת מגיא, בעל האפליקציה, והרשימה, ההיסטוריה והשמות יימחקו כולם.</p>
+
+  <p style="margin-top:20px"><a href="./">← חזרה לרשימה</a></p>
+</main>
+<footer>
+  <span class="ghb" aria-hidden="true">GH</span>
+  <span>© 2026 GH רשימת קניות חכמה. כל הזכויות שמורות.</span>
+  <span>אין להעתיק, לשכפל או להפיץ את האפליקציה או את עיצובה ללא אישור בכתב מהבעלים.</span>
+</footer>
+</body>
+</html>
