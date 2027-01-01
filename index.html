@@ -1114,7 +1114,7 @@
       </div>
     </div>
     <div class="ai-messages" id="aiMessages">
-      <div class="ai-msg assistant">היי! אפשר לשאול אותי דברים כמו "מה אפשר לבשל עם מה שיש לי בבית?" או "מה חסר לי בשביל ארוחת בוקר?" — אני מסתכל/ת על הרשימה שלכם ועונה בהתאם.</div>
+      <div class="ai-msg assistant">היי! כתבו מנה או ארוחה, למשל "ארוחת בוקר זוגית", "פיצה" או "בשר מפורק", ותקבלו את כל המצרכים. מסמנים מה צריך לקנות ולוחצים "הוסף מסומנים".</div>
     </div>
     <div class="ai-input-row">
       <input type="text" id="aiInput" placeholder="שאלו משהו על הרשימה…">
@@ -2738,23 +2738,24 @@
     localStorage.removeItem('shopping-list-ai-key'); // clear the old Anthropic-key name too, if it's still lingering from before
 
     const box = document.getElementById('aiMessages');
-    box.innerHTML = '<div class="ai-msg assistant">היי! אפשר לשאול אותי דברים כמו "מה אפשר לבשל עם מה שיש לי בבית?" או "מה חסר לי בשביל ארוחת בוקר?" — אני מסתכל/ת על הרשימה שלכם ועונה בהתאם.</div>';
+    box.innerHTML = '<div class="ai-msg assistant">היי! כתבו מנה או ארוחה, למשל "ארוחת בוקר זוגית", "פיצה" או "בשר מפורק", ותקבלו את כל המצרכים. מסמנים מה צריך לקנות ולוחצים "הוסף מסומנים".</div>';
   }
 
   function buildListContext(){
     const needed = items.filter(i => i.status === 'needed').map(i => i.name);
-    const inStock = items.filter(i => i.status === 'in_stock').map(i => i.name);
-    return `הרשימה הנוכחית של המשתמש באפליקציית רשימת קניות:\n` +
-      `חסר בבית (צריך לקנות): ${needed.length ? needed.join(', ') : 'אין'}\n` +
-      `יש כרגע בבית (במלאי): ${inStock.length ? inStock.join(', ') : 'אין'}\n\n` +
-      `ענה למשתמש בעברית, בקצרה וברור, בהתבסס על המידע הזה בלבד.\n\n` +
-      `אם המשתמש שואל מה צריך לקנות כדי להכין מנה/מתכון מסוים (לדוגמה "אני רוצה להכין לזניה, מה אני צריך"), ` +
-      `ענה קודם בכמה מילים ידידותיות, ואז בשורה נפרדת ואחרונה בתשובה, הוסף בדיוק בפורמט הזה ` +
-      `רשימת מצרכים שחסרים למשתמש (אל תכלול מצרכים שכבר "יש כרגע בבית"), מופרדים בפסיקים, בלי מספור ובלי תוספות:\n` +
+    const known = items.map(i => i.name);
+    return `אתה עוזר באפליקציית רשימת קניות. אין לך שום מידע על מה שיש למשתמש בבית, ולכן לעולם אל תכתוב "יש לכם כבר", "יש לך בבית" או "כמעט כל המצרכים".\n` +
+      `כבר ברשימת הקניות (צריך לקנות): ${needed.length ? needed.join(', ') : 'אין'}\n` +
+      `שמות מוצרים שהמשפחה משתמשת בהם (השתמש בדיוק בשם כשמצרך מתאים לאחד מהם): ${known.length ? known.join(', ') : 'אין'}\n\n` +
+      `ענה בעברית, קצר מאוד.\n\n` +
+      `אם המשתמש כותב שם של מנה, ארוחה או מתכון (לדוגמה "ארוחת בוקר זוגית", "פיצה", "בשר מפורק", "מה צריך ללזניה"), ` +
+      `כתוב משפט אחד קצר בלבד (למשל "הנה כל המצרכים לפיצה:"), ואז בשורה נפרדת ואחרונה בתשובה, בדיוק בפורמט הזה, ` +
+      `את כל המצרכים שצריך כדי להכין אותה מההתחלה, כולל בסיסים כמו מלח, שמן ותבלינים, בלי להשמיט שום דבר. ` +
+      `כל מצרך בשם קצר כמו בסופר, בלי כמויות, מופרדים בפסיקים, בלי מספור:\n` +
       `ITEMS_TO_ADD: מוצר1, מוצר2, מוצר3\n` +
-      `כברירת מחדל, העדף גרסה פשוטה, זולה ונפוצה של המתכון (מרכיבים בסיסיים וקלים למציאה בסופר רגיל), ` +
-      `אלא אם המשתמש ביקש במפורש גרסה יוקרתית/מיוחדת. אם המשתמש ציין תקציב או ביקש לחסוך בכסף, קח זאת בחשבון בבחירת המרכיבים.\n` +
-      `אם השאלה לא קשורה לקניית מצרכים למתכון, אל תוסיף את השורה הזו בכלל.`;
+      `כמות המצרכים והגרסה לפי מה שביקש (למשל "זוגית" = לשניים). כברירת מחדל, גרסה פשוטה ונפוצה עם מרכיבים שקל למצוא בסופר רגיל, ` +
+      `אלא אם ביקש במפורש גרסה מיוחדת או ציין תקציב.\n` +
+      `אם השאלה לא קשורה למצרכים למתכון, ענה רגיל ואל תוסיף את השורה הזו.`;
   }
 
   function getAiApiKey(){
@@ -2854,11 +2855,11 @@
       .split(',')
       .map(s => s.trim())
       .filter(Boolean)
-      // don't suggest something that's already on the list either way
-      .filter(name => !items.some(i => i.name.toLowerCase() === name.toLowerCase()));
+      .filter((name, i, arr) => arr.findIndex(x => x.toLowerCase() === name.toLowerCase()) === i);
     return { text, suggestedItems };
   }
 
+  function onListNeeded(name){ return items.some(i => i.status === 'needed' && i.name.toLowerCase() === String(name).toLowerCase()); }
   function renderAiSuggestions(container, suggestedItems){
     if(suggestedItems.length === 0) return;
 
@@ -2868,8 +2869,8 @@
       <div class="ai-suggestions-label">🛒 להוסיף לרשימה?</div>
       ${suggestedItems.map((name, idx) => `
         <label class="ai-suggestion-line">
-          <input type="checkbox" checked data-idx="${idx}">
-          <span>${escapeHtml(name)}</span>
+          <input type="checkbox" data-idx="${idx}"${onListNeeded(name) ? ' disabled' : ''}>
+          <span>${escapeHtml(name)}${onListNeeded(name) ? ' <small style="opacity:.7">(כבר ברשימה)</small>' : ''}</span>
         </label>
       `).join('')}
       <button class="ai-add-btn">➕ הוסף מסומנים</button>
@@ -2881,7 +2882,8 @@
 
       let addedCount = 0;
       checked.forEach(name => {
-        if(items.some(i => i.name.toLowerCase() === name.toLowerCase())) return; // avoid duplicates
+        const have = items.find(i => i.name.toLowerCase() === name.toLowerCase());
+        if(have){ if(have.status !== 'needed'){ stampAdded(have); have.status = 'needed'; have.quantity = have.quantity || 1; addedCount++; } return; } // known product: back onto the list, no duplicate
         items.push({
           id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
           name, status: 'needed', lastPurchaseDate: new Date().toISOString().slice(0,10),
